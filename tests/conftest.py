@@ -6,6 +6,7 @@ from werkzeug.security import generate_password_hash
 
 from app import create_app
 from app.db import get_db
+from app.services.audit import close_audit_logger
 
 
 @pytest.fixture()
@@ -25,10 +26,15 @@ def app():
             (generate_password_hash("secret123", method="pbkdf2:sha256:600000"),),
         )
         db.commit()
-    yield app
-    os.unlink(path)
-    if os.path.exists(path + ".log"):
-        os.unlink(path + ".log")
+    try:
+        yield app
+    finally:
+        # Windows no permite eliminar un archivo mientras FileHandler lo tiene
+        # abierto. El cierre explícito también evita handlers entre pruebas.
+        close_audit_logger(app)
+        os.unlink(path)
+        if os.path.exists(path + ".log"):
+            os.unlink(path + ".log")
 
 
 @pytest.fixture()
