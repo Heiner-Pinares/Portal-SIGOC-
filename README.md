@@ -61,10 +61,103 @@ Copy-Item .env.example .env
 python -m flask --app wsgi create-local-user --username soporte --display-name "Soporte SIGOC" --role consulta
 python -m flask --app wsgi diagnose
 python -m pytest -q
-.\scripts\start-windows.ps1 -Bind "0.0.0.0:8000"
+.\scripts\start-windows.ps1 -Bind "0.0.0.0:8009" -Threads 8
 ```
 
-Para servicio Windows, registre `scripts/start-windows.ps1` con el mecanismo corporativo autorizado (NSSM, WinSW o Programador de tareas). No se inventó un nombre de servicio porque debe alinearse con Operaciones. Reinicie usando ese mismo mecanismo; para un proceso interactivo, deténgalo con `Ctrl+C` y vuelva a ejecutar el script.
+El inicio interactivo sirve para diagnóstico. La publicación permanente utiliza la tarea programada exclusiva `SIGOC-Portal-8009`, descrita a continuación.
+
+## Publicación permanente en Windows — puerto 8009
+
+SIGOC es Flask, no Django. Por ello no usa `manage.py`, migraciones Django, `collectstatic`, WhiteNoise ni `ALLOWED_HOSTS`. Los controles equivalentes son la carga de `wsgi:app`, `pip check`, las pruebas automatizadas, la verificación de ambos pools Oracle y el arranque con Waitress.
+
+El mecanismo de producción incluye:
+
+- Waitress en `0.0.0.0:8009`, con 8 hilos por defecto.
+- Tarea programada `SIGOC-Portal-8009`, ejecutada al iniciar Windows aunque no haya una sesión abierta.
+- Supervisor con reinicio controlado tras 10 segundos si Waitress termina inesperadamente.
+- Bloqueo de instancia doble mediante archivo exclusivo y configuración `IgnoreNew` de la tarea.
+- Detención persistente: después de `portal.cmd stop` no vuelve a levantarse hasta ejecutar `portal.cmd start`.
+- Logs y PID exclusivos en `C:\ProgramData\SIGOC-Portal-8009`.
+- Retención de logs de 30 días y máximo de 120 archivos.
+- Regla opcional de Firewall de Windows, limitada al puerto TCP 8009 y perfil `Domain`.
+
+### Preparación
+
+Antes de publicar, confirme en `.env`:
+
+```dotenv
+APP_ENV=production
+APP_BASE_URL=http://172.19.194.219:8009
+SESSION_COOKIE_SECURE=false
+SIGOC_DEMO_MODE=false
+```
+
+El publicador actualiza automáticamente las tres primeras variables de acuerdo con `-PublicUrl`; no modifica usuarios, contraseñas, hosts Oracle, reglas comerciales ni configuración LDAP. Para HTTP interno se exige `-AllowInternalHttp`. Cuando exista HTTPS real terminado por un proxy corporativo, publique con una URL `https://` y el script activará la cookie segura.
+
+Los secretos continúan en archivos separados mediante `APP_SECRET_KEY_FILE`, `PVUDB_PASSWORD_FILE` y `DWO_PASSWORD_FILE`. La cuenta del servicio recibe lectura sobre `secrets`, lectura/ejecución sobre el proyecto y modificación únicamente sobre `instance` y `C:\ProgramData\SIGOC-Portal-8009`.
+
+### Primera publicación
+
+Abra PowerShell **como administrador**, sitúese en la raíz de SIGOC y ejecute, reemplazando la cuenta por la autorizada:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass `
+  -File ".\scripts\publicar_portal_windows.ps1" `
+  -ServiceAccount "DOMINIO\usuario_servicio" `
+  -PublicUrl "http://172.19.194.219:8009" `
+  -Port 8009 `
+  -AllowInternalHttp
+```
+
+La contraseña de una cuenta de dominio normal se solicita interactivamente como `SecureString` y solo se entrega en memoria a Task Scheduler. No se escribe en `.env`, comandos, código ni logs. Las cuentas administradas cuyo nombre termina en `$` se registran con `LogonType ServiceAccount` sin pedir contraseña. Si la contraseña de la misma cuenta cambia posteriormente, vuelva a publicar agregando `-RefreshServiceCredential`.
+
+Si Infraestructura autoriza crear la regla local del firewall, agregue explícitamente:
+
+```powershell
+-ConfigureFirewall
+```
+
+No use esa opción si el firewall se administra centralmente. El script no modifica reglas de otros portales.
+
+El publicador es idempotente: valida dependencias, WSGI, pruebas, conectividad PVUDB/DWO, puerto, permisos y proceso antes de registrar o actualizar la tarea. Si una validación falla, no crea una tarea nueva incompleta.
+
+URL final:
+
+```text
+http://172.19.194.219:8009
+```
+
+### Administración
+
+Desde la raíz del proyecto:
+
+```powershell
+.\scripts\portal.cmd start
+.\scripts\portal.cmd stop
+.\scripts\portal.cmd restart
+.\scripts\portal.cmd status
+.\scripts\portal.cmd logs
+```
+
+`status` muestra el nombre y estado de la tarea, último inicio, resultado, puerto 8009, PID y ruta de logs. `logs` muestra las últimas 200 líneas del supervisor y de la ejecución reciente de Waitress.
+
+### Actualización segura del código
+
+1. Respalde `instance\sigoc.db`, `.env` y los archivos de secretos sin copiarlos al repositorio.
+2. Ejecute `.\scripts\portal.cmd stop`.
+3. Actualice únicamente el código del portal; conserve `.env`, `secrets` e `instance`.
+4. Vuelva a ejecutar `publicar_portal_windows.ps1` con los mismos parámetros. Si la cuenta de la tarea no cambia, conserva sus credenciales registradas.
+5. Compruebe `.\scripts\portal.cmd status` y `.\scripts\portal.cmd logs`.
+
+### Solución de problemas
+
+- **Tarea en `Ready` y puerto cerrado:** ejecute `portal.cmd start`, luego `portal.cmd status` y `portal.cmd logs`. Un `stop` manual deja una marca persistente hasta el siguiente `start`.
+- **Waitress termina:** el supervisor registra el código de salida y reintenta después de 10 segundos. Revise el `.err.log` más reciente.
+- **Puerto ocupado:** el publicador se detiene sin matar el proceso ajeno e informa el PID. Revíselo con `Get-NetTCPConnection -LocalPort 8009`.
+- **Error de permisos:** vuelva a ejecutar el publicador como administrador con la misma `-ServiceAccount`; los permisos exclusivos se corrigen de forma idempotente.
+- **Error de inicio de sesión de la tarea:** vuelva a ejecutar el publicador con `-RefreshServiceCredential`; solicitará la contraseña nueva de forma segura. Nunca coloque la contraseña en un `.ps1` o `.cmd`.
+- **Acceso local funciona pero otro equipo no:** confirme primero `portal.cmd status`; luego valide la política corporativa de red/firewall. Use `-ConfigureFirewall` únicamente con autorización.
+- **HTTPS:** SIGOC no simula TLS. Mantenga HTTP solo en la red interna o termine HTTPS en IIS/proxy corporativo y cambie `PublicUrl` a `https://`.
 
 ## Configuración Oracle Thick
 
