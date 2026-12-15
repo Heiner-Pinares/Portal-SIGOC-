@@ -1,3 +1,4 @@
+import ast
 from pathlib import Path
 
 
@@ -11,6 +12,7 @@ def test_windows_production_scripts_exist():
         "iniciar_portal_windows.ps1",
         "gestionar_portal_windows.ps1",
         "portal.cmd",
+        "check_oracle.py",
         "run_waitress.py",
         "windows-common.ps1",
     }
@@ -51,3 +53,15 @@ def test_waitress_runner_closes_oracle_pools():
     assert 'parser.add_argument("--port", type=int, default=8009)' in content
     assert 'app.extensions.get("oracle_pools")' in content
     assert "pools.close()" in content
+
+
+def test_python_deployment_helpers_have_valid_syntax():
+    for name in ("check_oracle.py", "run_waitress.py"):
+        content = (SCRIPTS / name).read_text(encoding="utf-8")
+        ast.parse(content, filename=name)
+
+
+def test_oracle_check_is_executed_as_a_file_not_python_c():
+    content = (SCRIPTS / "publicar_portal_windows.ps1").read_text(encoding="utf-8")
+    assert '& $Python $OracleCheckScript' in content
+    assert "$oracleCheck = @'" not in content

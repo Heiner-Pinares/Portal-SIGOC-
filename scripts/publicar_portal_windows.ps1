@@ -19,6 +19,7 @@ $CommonScript = Join-Path $PSScriptRoot "windows-common.ps1"
 $SupervisorScript = Join-Path $PSScriptRoot "iniciar_portal_windows.ps1"
 $ManagerScript = Join-Path $PSScriptRoot "gestionar_portal_windows.ps1"
 $WaitressRunner = Join-Path $PSScriptRoot "run_waitress.py"
+$OracleCheckScript = Join-Path $PSScriptRoot "check_oracle.py"
 . $CommonScript
 
 function Assert-Administrator {
@@ -162,7 +163,7 @@ function Register-SigocTask {
 Assert-Administrator
 Assert-SigocProject -ProjectRoot $ProjectRoot
 
-foreach ($requiredScript in @($CommonScript, $SupervisorScript, $ManagerScript, $WaitressRunner)) {
+foreach ($requiredScript in @($CommonScript, $SupervisorScript, $ManagerScript, $WaitressRunner, $OracleCheckScript)) {
     if (-not (Test-Path -LiteralPath $requiredScript -PathType Leaf)) {
         throw "Falta el script requerido: $requiredScript"
     }
@@ -209,25 +210,8 @@ Invoke-Checked -Description "Pruebas automatizadas" -Command {
     & $Python -m pytest -q
 }
 
-$oracleCheck = @'
-from wsgi import app
-
-pools = app.extensions.get("oracle_pools")
-if pools is None:
-    print("ERROR: SIGOC esta en modo simulacion; no hay pools Oracle.")
-    raise SystemExit(1)
-
-failed = False
-for name in ("pvudb", "dwo"):
-    result = pools.health(name)
-    print(f"{name.upper()}: {result['message']}")
-    if not result["ok"]:
-        failed = True
-pools.close()
-raise SystemExit(1 if failed else 0)
-'@
 Invoke-Checked -Description "Conectividad Oracle de solo lectura" -Command {
-    & $Python -c $oracleCheck
+    & $Python $OracleCheckScript
 }
 
 $existingTask = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
