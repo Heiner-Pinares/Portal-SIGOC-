@@ -38,6 +38,20 @@ CREATE TABLE IF NOT EXISTS audit_events (
     FOREIGN KEY(user_id) REFERENCES users(id)
 );
 CREATE INDEX IF NOT EXISTS idx_audit_correlation ON audit_events(correlation_id);
+CREATE TABLE IF NOT EXISTS offer_attachments (
+    id TEXT PRIMARY KEY,
+    campaign TEXT NOT NULL,
+    record_keys TEXT NOT NULL,
+    original_filename TEXT NOT NULL,
+    stored_filename TEXT NOT NULL,
+    size_bytes INTEGER NOT NULL,
+    mime_type TEXT NOT NULL,
+    uploaded_by INTEGER NOT NULL,
+    uploaded_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY(uploaded_by) REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS idx_offer_attachments_campaign
+    ON offer_attachments(campaign, uploaded_at DESC);
 """
 
 

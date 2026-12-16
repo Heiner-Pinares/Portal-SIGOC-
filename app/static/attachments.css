@@ -1,0 +1,31 @@
+.attachment-field {
+  margin-top: 18px;
+}
+
+.attachment-field span {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.attachment-field input[type="file"] {
+  background: #f7f8fa;
+  padding: 9px;
+}
+
+.attachment-field input[type="file"]::file-selector-button {
+  background: #fff0f1;
+  border: 1px solid #ffd6da;
+  border-radius: 8px;
+  color: var(--red);
+  cursor: pointer;
+  font-weight: 800;
+  margin-right: 12px;
+  padding: 8px 12px;
+}
+
+.attachment-link {
+  color: var(--red);
+  font-weight: 750;
+  white-space: nowrap;
+}

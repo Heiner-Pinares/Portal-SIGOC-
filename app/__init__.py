@@ -104,6 +104,12 @@ def create_app(test_config=None):
             return jsonify(error="Recurso no encontrado"), 404
         return "Página no encontrada", 404
 
+    @app.errorhandler(413)
+    def request_too_large(_error):
+        if request.path.startswith("/api/"):
+            return jsonify(error="El archivo supera el límite permitido de 10 MB."), 413
+        return "El archivo supera el límite permitido", 413
+
     return app
 
 

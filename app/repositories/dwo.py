@@ -44,6 +44,32 @@ class DWORepository:
                 columns = [item[0].lower() for item in cursor.description]
                 return [dict(zip(columns, row)) for row in cursor]
 
+    def list_campaigns(self):
+        sql = f"""SELECT TO_CHAR(CAMPANA) AS CAMPANA,
+                         MAX(DSC_CAMPANA) AS DSC_CAMPANA
+                  FROM {TABLE}
+                  WHERE CAMPANA IS NOT NULL
+                  GROUP BY CAMPANA
+                  ORDER BY CAMPANA"""
+        with self.pools.pool("dwo").acquire() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(sql)
+                columns = [item[0].lower() for item in cursor.description]
+                return [dict(zip(columns, row)) for row in cursor]
+
+    def list_offers_by_campaign(self, campaign, limit=1000):
+        sql = f"""SELECT LLAVE, TO_CHAR(CAMPANA) AS CAMPANA, DSC_CAMPANA,
+                         DSC_PLAN, SNCODE, FECHA_CARGA
+                  FROM {TABLE}
+                  WHERE TO_CHAR(CAMPANA) = :campaign
+                  ORDER BY DSC_PLAN, SNCODE, LLAVE
+                  OFFSET 0 ROWS FETCH NEXT :limit ROWS ONLY"""
+        with self.pools.pool("dwo").acquire() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(sql, {"campaign": campaign, "limit": limit})
+                columns = [item[0].lower() for item in cursor.description]
+                return [dict(zip(columns, row)) for row in cursor]
+
     def existing_by_keys(self, keys):
         if not keys:
             return {}
@@ -95,6 +121,11 @@ class DemoDWORepository:
                 "llave": "PL100-3504-1001", "campana": "3504", "dsc_campana": "CAMPAÑA DEMO 3504",
                 "dsc_plan": "Internet Fibra 400 Mbps", "sncode": "1001", "dscto": "10.00",
                 "estado_np": "PENDIENTE", "fecha_carga": "2026-11-01T10:00:00",
+            },
+            "PL200-356-2001": {
+                "llave": "PL200-356-2001", "campana": "356", "dsc_campana": "CAMPAÑA DEMO 356",
+                "dsc_plan": "Claro TV Superior Pro", "sncode": "2001", "dscto": "15.00",
+                "estado_np": "PENDIENTE", "fecha_carga": "2026-11-02T10:00:00",
             }
         }
 
@@ -110,6 +141,20 @@ class DemoDWORepository:
             rows = [row for row in rows if row.get("estado_np") == state]
         start = (page - 1) * page_size
         return rows[start:start + page_size]
+
+    def list_campaigns(self):
+        campaigns = {}
+        for row in self.rows.values():
+            campaigns[str(row["campana"])] = row.get("dsc_campana") or ""
+        return [
+            {"campana": code, "dsc_campana": description}
+            for code, description in sorted(campaigns.items())
+        ]
+
+    def list_offers_by_campaign(self, campaign, limit=1000):
+        rows = [row for row in self.rows.values() if str(row.get("campana")) == str(campaign)]
+        rows.sort(key=lambda row: (str(row.get("dsc_plan") or ""), str(row.get("sncode") or ""), row["llave"]))
+        return rows[:limit]
 
     def inspect_schema(self):
         return []

@@ -1,8 +1,14 @@
 from datetime import datetime, timezone
+from io import BytesIO
+import json
+from pathlib import Path
 import uuid
+from zipfile import BadZipFile, ZipFile
 
-from flask import Blueprint, current_app, g, jsonify, redirect, render_template, request, session, url_for
+from flask import Blueprint, current_app, g, jsonify, redirect, render_template, request, send_file, session, url_for
+from werkzeug.utils import secure_filename
 
+from app.db import get_db
 from app.security import (
     clear_login_failures, login_rate_limited, login_required, record_login_failure, roles_required,
 )
@@ -189,6 +195,146 @@ def offers():
         current_app.logger.exception("No se pudo consultar DWO")
         return jsonify(error="No se pudo consultar DWO. Verifica la conexión y las credenciales."), 503
     return jsonify(rows=rows, page=page, mode="demo" if current_app.config["SIGOC_DEMO_MODE"] else "oracle")
+
+
+@bp.get("/api/dwo/campanas")
+@login_required
+def dwo_campaigns():
+    try:
+        rows = _repo("dwo").list_campaigns()
+    except Exception:
+        current_app.logger.exception("No se pudieron consultar las campañas en DWO")
+        return jsonify(error="No se pudieron consultar las campañas en DWO."), 503
+    return jsonify(rows=rows, mode="demo" if current_app.config["SIGOC_DEMO_MODE"] else "oracle")
+
+
+@bp.get("/api/dwo/campanas/<codigo>/ofertas")
+@login_required
+def dwo_campaign_offers(codigo):
+    if not codigo.isdigit() or len(codigo) > 12:
+        return jsonify(error="Código de campaña inválido"), 400
+    try:
+        rows = _repo("dwo").list_offers_by_campaign(codigo)
+    except Exception:
+        current_app.logger.exception("No se pudieron consultar las ofertas de la campaña en DWO")
+        return jsonify(error="No se pudieron consultar las ofertas de la campaña en DWO."), 503
+    return jsonify(rows=rows, campaign=codigo,
+                   mode="demo" if current_app.config["SIGOC_DEMO_MODE"] else "oracle")
+
+
+@bp.post("/api/ofertas/adjuntos")
+@roles_required("editor", "administrador")
+def upload_offer_attachment():
+    campaign = request.form.get("campaign", "").strip()
+    if not campaign.isdigit() or len(campaign) > 12:
+        return jsonify(error="Código de campaña inválido"), 400
+    try:
+        record_keys = json.loads(request.form.get("record_keys", "[]"))
+    except json.JSONDecodeError:
+        return jsonify(error="La lista de ofertas asociadas es inválida"), 400
+    if (not isinstance(record_keys, list) or not record_keys or len(record_keys) > 200
+            or any(not isinstance(key, str) or not key or len(key) > 160 for key in record_keys)):
+        return jsonify(error="Selecciona al menos una oferta válida para anexar el documento"), 422
+
+    try:
+        existing = _repo("dwo").existing_by_keys(record_keys)
+    except Exception:
+        current_app.logger.exception("No se pudieron validar las ofertas del adjunto en DWO")
+        return jsonify(error="No se pudieron validar las ofertas asociadas en DWO."), 503
+    if set(existing) != set(record_keys) or any(str(row.get("campana")) != campaign for row in existing.values()):
+        return jsonify(error="El documento solo puede anexarse a ofertas existentes de la campaña seleccionada"), 422
+
+    uploaded = request.files.get("file")
+    filename = secure_filename(uploaded.filename or "") if uploaded else ""
+    if not uploaded or not filename.lower().endswith(".docx"):
+        return jsonify(error="Selecciona un documento Word con extensión .docx"), 422
+    payload = uploaded.read(current_app.config["ATTACHMENT_MAX_BYTES"] + 1)
+    if len(payload) > current_app.config["ATTACHMENT_MAX_BYTES"]:
+        return jsonify(error="El archivo supera el límite permitido de 10 MB."), 413
+    try:
+        with ZipFile(BytesIO(payload)) as archive:
+            entries = set(archive.namelist())
+    except BadZipFile:
+        return jsonify(error="El archivo no es un documento Word .docx válido"), 422
+    if not {"[Content_Types].xml", "word/document.xml"}.issubset(entries):
+        return jsonify(error="El archivo no es un documento Word .docx válido"), 422
+
+    attachment_id = uuid.uuid4().hex
+    visible_name = Path(filename).stem[:80] or "documento"
+    stored_filename = f"{campaign}_{attachment_id}_{visible_name}.docx"
+    directory = Path(current_app.config["ATTACHMENT_STORAGE_PATH"])
+    destination = directory / stored_filename
+    try:
+        directory.mkdir(parents=True, exist_ok=True)
+        destination.write_bytes(payload)
+        db = get_db()
+        db.execute(
+            """INSERT INTO offer_attachments
+               (id, campaign, record_keys, original_filename, stored_filename,
+                size_bytes, mime_type, uploaded_by)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+            (attachment_id, campaign, json.dumps(record_keys), filename, stored_filename,
+             len(payload), "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+             g.user["id"]),
+        )
+        db.commit()
+    except Exception:
+        destination.unlink(missing_ok=True)
+        current_app.logger.exception("No se pudo almacenar el documento Word")
+        return jsonify(error="La oferta se guardó, pero no se pudo almacenar el documento Word."), 500
+
+    audit("offer.attachment", "success", _correlation_id(), user=g.user, campaign=campaign,
+          details={"attachment_id": attachment_id, "records": len(record_keys), "size_bytes": len(payload)})
+    return jsonify(attachment={
+        "id": attachment_id,
+        "campaign": campaign,
+        "record_keys": record_keys,
+        "original_filename": filename,
+        "download_url": url_for("web.download_offer_attachment", attachment_id=attachment_id),
+    }), 201
+
+
+@bp.get("/api/adjuntos")
+@login_required
+def list_offer_attachments():
+    campaigns = [item.strip() for item in request.args.get("campaigns", "").split(",") if item.strip()]
+    if not campaigns:
+        return jsonify(rows=[])
+    if len(campaigns) > 20 or any(not item.isdigit() or len(item) > 12 for item in campaigns):
+        return jsonify(error="Lista de campañas inválida"), 400
+    placeholders = ", ".join("?" for _ in campaigns)
+    rows = get_db().execute(
+        f"""SELECT id, campaign, record_keys, original_filename, size_bytes, uploaded_at
+            FROM offer_attachments
+            WHERE campaign IN ({placeholders})
+            ORDER BY uploaded_at DESC""",
+        campaigns,
+    ).fetchall()
+    return jsonify(rows=[{
+        **dict(row),
+        "record_keys": json.loads(row["record_keys"]),
+        "download_url": url_for("web.download_offer_attachment", attachment_id=row["id"]),
+    } for row in rows])
+
+
+@bp.get("/api/adjuntos/<attachment_id>")
+@login_required
+def download_offer_attachment(attachment_id):
+    if len(attachment_id) != 32 or any(character not in "0123456789abcdef" for character in attachment_id):
+        return jsonify(error="Adjunto no encontrado"), 404
+    row = get_db().execute(
+        """SELECT campaign, original_filename, stored_filename, mime_type
+           FROM offer_attachments WHERE id = ?""",
+        (attachment_id,),
+    ).fetchone()
+    if not row:
+        return jsonify(error="Adjunto no encontrado"), 404
+    path = Path(current_app.config["ATTACHMENT_STORAGE_PATH"]) / row["stored_filename"]
+    if not path.is_file():
+        current_app.logger.error("Falta el archivo físico del adjunto %s", attachment_id)
+        return jsonify(error="El archivo adjunto no está disponible"), 404
+    return send_file(path, mimetype=row["mime_type"], as_attachment=True,
+                     download_name=row["original_filename"])
 
 
 @bp.patch("/api/ofertas/<path:key>/vigencia")

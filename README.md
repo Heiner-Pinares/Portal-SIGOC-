@@ -228,6 +228,11 @@ python -c "from Crypto.Hash import MD4; print(MD4.new(b'test').hexdigest())"
 - `POST /api/ofertas/previsualizar`
 - `POST /api/ofertas/guardar`
 - `GET /api/ofertas?q=&state=&page=`
+- `GET /api/dwo/campanas`
+- `GET /api/dwo/campanas/<codigo>/ofertas`
+- `POST /api/ofertas/adjuntos`
+- `GET /api/adjuntos?campaigns=<codigo,...>`
+- `GET /api/adjuntos/<id>`
 - `PATCH /api/ofertas/<llave>/vigencia`
 - `PATCH /api/ofertas/<llave>/estado`
 
@@ -249,6 +254,7 @@ Las pruebas usan proveedores locales; nunca contactan AD ni Oracle. Cubren auten
 - Los logs nunca incluyen contraseñas.
 - El SQL PVUDB se valida como solo lectura y requiere parámetros enlazados.
 - Las consultas DWO usan binds y paginación.
+- Los documentos Word `.docx` se validan, se registran en SQLite y se guardan juntos en `ATTACHMENT_STORAGE_PATH` (por defecto `instance/attachments`). El nombre físico es único para evitar sobrescrituras; el nombre original se conserva al descargar.
 - Producción debe configurar `APP_SECRET_KEY_FILE` con una clave aleatoria, `SESSION_COOKIE_SECURE=true`, HTTPS y un almacenamiento central de rate limiting si hay varios procesos.
 - Para rollback de aplicación, detenga el servicio, restaure la versión de código aprobada y reinicie. No se requieren migraciones DWO. La base SQLite local debe respaldarse antes de una actualización; el código solo crea tablas locales idempotentes.
 

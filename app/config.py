@@ -24,7 +24,13 @@ class Config:
     SESSION_COOKIE_SAMESITE = "Lax"
     SESSION_COOKIE_SECURE = _bool("SESSION_COOKIE_SECURE")
     PERMANENT_SESSION_LIFETIME = int(os.getenv("SESSION_IDLE_MINUTES", "30")) * 60
-    MAX_CONTENT_LENGTH = 1 * 1024 * 1024
+    ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024
+    # Incluye un pequeño margen para la envoltura multipart del formulario.
+    MAX_CONTENT_LENGTH = 11 * 1024 * 1024
+    _attachment_path = Path(os.getenv("ATTACHMENT_STORAGE_PATH", "instance/attachments"))
+    ATTACHMENT_STORAGE_PATH = str(
+        _attachment_path if _attachment_path.is_absolute() else BASE_DIR / _attachment_path
+    )
 
     SIGOC_DEMO_MODE = _bool("SIGOC_DEMO_MODE", True)
     DEMO_USER = os.getenv("SIGOC_DEMO_LOCAL_USER", "demo")

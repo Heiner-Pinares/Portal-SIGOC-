@@ -1,4 +1,5 @@
 import os
+import shutil
 import tempfile
 
 import pytest
@@ -16,7 +17,7 @@ def app():
     app = create_app({
         "TESTING": True, "SECRET_KEY": "test-key", "DATABASE_PATH": path,
         "SIGOC_DEMO_MODE": True, "DWO_WRITE_ENABLED": False,
-        "AUDIT_LOG_PATH": path + ".log",
+        "AUDIT_LOG_PATH": path + ".log", "ATTACHMENT_STORAGE_PATH": path + ".attachments",
     })
     with app.app_context():
         db = get_db()
@@ -35,6 +36,7 @@ def app():
         os.unlink(path)
         if os.path.exists(path + ".log"):
             os.unlink(path + ".log")
+        shutil.rmtree(path + ".attachments", ignore_errors=True)
 
 
 @pytest.fixture()

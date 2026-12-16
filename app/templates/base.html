@@ -6,6 +6,7 @@
   <meta name="csrf-token" content="{{ csrf_token() }}">
   <title>{% block title %}SIGOC{% endblock %}</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='attachments.css') }}">
 </head>
 <body class="{% block body_class %}{% endblock %}">
   {% block body %}{% endblock %}
