@@ -38,7 +38,7 @@ class DemoPVUDBRepository:
                 plan=plan, plan_name=plan_name, campaign=str(campaign_code), campaign_name=name,
                 solution=solution, tmcode="T-DEMO", spcode="SP-DEMO", sncode=sncode,
                 service=sncode, service_name=service_name, charge_without_tax=net,
-                charge_with_tax=gross, service_type="SERVICIO DEMO",
+                charge_with_tax=gross, service_type="CORE",
                 key=f"{plan}-{campaign_code}-{sncode}",
             ))
         return result

@@ -364,5 +364,6 @@ SELECT CA.CAMPV_CODIGO AS CAMPANA,
           DSC_SERVICIO ASC) T
           WHERE
           1=1 AND
-          CAMPANA = :codigo_campana
+          CAMPANA = :codigo_campana AND
+          UPPER(TRIM(DSC_TIPO_SERVICIO)) = 'CORE'
           --UPPER(T.DSC_CAMPANA) LIKE  ('%PUERTA%')

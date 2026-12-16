@@ -46,7 +46,7 @@ function renderCampaign(data) {
   const tbody = $('#services-table tbody'); tbody.innerHTML = '';
   data.records.forEach(record => {
     const row = document.createElement('tr'); row.className = 'service-row'; row.dataset.charge = record.charge_with_tax;
-    row.innerHTML = `<td><input class="service-select" type="checkbox" value="${escapeHtml(record.key)}" aria-label="Seleccionar ${escapeHtml(record.service_name)}"></td><td><strong>${escapeHtml(record.plan_name)}</strong><span class="tag">${escapeHtml(record.solution || record.plan)}</span></td><td><strong>${escapeHtml(record.service_name)}</strong><span class="muted">${escapeHtml(record.service_type)}</span></td><td class="money">${money(record.charge_with_tax)}</td><td class="money discount">—</td><td class="money new">—</td><td><span class="tag">SNCODE ${escapeHtml(record.sncode)}</span></td>`;
+    row.innerHTML = `<td><input class="service-select" type="checkbox" value="${escapeHtml(record.key)}" aria-label="Seleccionar ${escapeHtml(record.service_name)}"></td><td><span class="tag">${escapeHtml(record.plan)}</span></td><td><strong>${escapeHtml(record.plan_name)}</strong></td><td>${escapeHtml(record.solution || '—')}</td><td><span class="tag">${escapeHtml(record.sncode)}</span></td><td><strong>${escapeHtml(record.service_name)}</strong><span class="muted">${escapeHtml(record.service_type)}</span></td><td class="money">${money(record.charge_with_tax)}</td><td class="money discount">—</td><td class="money new">—</td>`;
     tbody.appendChild(row);
   });
   $$('.service-select').forEach(input => input.addEventListener('change', updateSelection));
@@ -118,7 +118,7 @@ function resetOffer() {
   state.campaign = null; state.records = []; state.preview = null;
   $('#campaign-form')?.reset(); if ($('#campaign-name')) $('#campaign-name').value = ''; if ($('#campaign-source')) $('#campaign-source').value = 'Sin consulta';
   if ($('#offer-attachment')) $('#offer-attachment').value = '';
-  const tbody = $('#services-table tbody'); if (tbody) tbody.innerHTML = '<tr class="empty-row"><td colspan="7">Busca una campaña para cargar sus servicios.</td></tr>';
+  const tbody = $('#services-table tbody'); if (tbody) tbody.innerHTML = '<tr class="empty-row"><td colspan="9">Busca una campaña para cargar sus servicios CORE.</td></tr>';
   if ($('#campaign-message')) $('#campaign-message').textContent = ''; updateSelection();
 }
 

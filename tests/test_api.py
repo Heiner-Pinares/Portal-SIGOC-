@@ -17,6 +17,9 @@ def test_campaign_search(logged_client):
     assert response.status_code == 200
     assert response.json["campaign"]["code"] == "3504"
     assert len(response.json["records"]) == 3
+    assert all(record["service_type"] == "CORE" for record in response.json["records"])
+    assert all(record["plan"] and record["solution"] and record["sncode"]
+               for record in response.json["records"])
 
 
 def test_invalid_campaign_rejected(logged_client):

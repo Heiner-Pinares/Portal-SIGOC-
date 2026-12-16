@@ -2,6 +2,7 @@ import pytest
 
 from app import create_app
 from app.repositories.dwo import DWORepository
+from app.repositories.pvudb import PVUDBRepository
 
 
 def test_production_requires_secret(tmp_path):
@@ -24,3 +25,9 @@ def test_dwo_write_gate_stays_closed():
     })
     with pytest.raises(PermissionError, match="cerrada"):
         repository._assert_write_gate()
+
+
+def test_pvudb_query_filters_only_core_services():
+    repository = PVUDBRepository(None, "sql/pvudb_campaign.sql")
+    sql = repository._load_sql().upper()
+    assert "UPPER(TRIM(DSC_TIPO_SERVICIO)) = 'CORE'" in sql
