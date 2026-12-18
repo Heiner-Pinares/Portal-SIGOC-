@@ -4,14 +4,14 @@ Aplicación Flask para consultar campañas en PVUDB, preparar promociones y admi
 
 ## Estado real
 
-Clasificación actual: **backend implementado con integraciones simuladas e integraciones reales preparadas, pendientes de validación corporativa**.
+Clasificación actual: **backend implementado con lectura real y escritura DWO versionada, protegida por compuerta y pendiente de activación corporativa**.
 
 - El flujo visual completo funciona en `SIGOC_DEMO_MODE=true` y se identifica permanentemente como simulación.
 - Oracle Thick, pools PVUDB/DWO, LDAP/NTLM, seguridad de sesiones, roles, auditoría y diagnósticos están implementados.
-- La escritura Oracle permanece cerrada. No se activa automáticamente.
+- La escritura Oracle permanece cerrada por configuración y no se activa automáticamente. El repositorio ya implementa versionado transaccional: desactiva la versión `A`, inserta una nueva `A`, confirma el lote completo o revierte todo.
 - La consulta se recuperó de `00_CAMPAÑAS_HFC 1.sql`, coincidente con la estructura descrita; falta que el dueño técnico confirme que es la versión autorizada equivalente a `Texto pegado(5).txt`.
 - Faltan acceso de red, secretos, Oracle Instant Client 19 x64 y metadatos reales de la tabla DWO.
-- Las fórmulas definitivas de `DSCTO_SIN_IGV` y `DSCTO_IGV`, los códigos de `TIPO_DESCUENTO`/`ESTADO_NP`, la llave y las columnas de vigencia siguen pendientes de confirmación. Por ello, el repositorio Oracle no ejecuta INSERT/UPDATE todavía.
+- La inspección real confirmó las 23 columnas, códigos `M/P`, estados `A/D`, fórmulas y unicidad de la versión activa por LLAVE. Las operaciones de vigencia y edición manual de estado continúan pendientes; el registro versionado de ofertas ya está implementado pero deshabilitado por defecto.
 
 ## Arquitectura
 
@@ -190,11 +190,10 @@ PVUDB usa `scan-pvu.tim.com.pe:1521/PVUDB`, usuario `C27826`, exclusivamente par
 
 1. Validar columnas, restricciones, índices y triggers de `USRFACT.TBL_MAESTRA_CONFIGURACION_OFERTA_PROMOCIONAL`.
 2. Completar y aprobar la matriz de [docs/MAPEO_DWO.md](docs/MAPEO_DWO.md).
-3. Confirmar la unicidad de `PLAN-CAMPANA-SNCODE`.
-4. Confirmar fórmulas y códigos comerciales.
-5. Implementar el SQL de escritura con lista explícita de columnas tras la aprobación.
-6. Ejecutar pruebas de integración en un ambiente no productivo.
-7. Solo entonces establecer las cuatro variables:
+3. Aprobar el patrón confirmado: una versión activa por `PLAN-CAMPANA-SNCODE` y anteriores en estado `D`.
+4. Aprobar las fórmulas y códigos documentados en `docs/MAPEO_DWO.md`.
+5. Ejecutar pruebas de integración en un ambiente no productivo con una campaña autorizada.
+6. Solo entonces establecer las cuatro variables:
 
 ```dotenv
 DWO_WRITE_ENABLED=true

@@ -36,6 +36,7 @@ class DemoPVUDBRepository:
             net = (gross / Decimal("1.18")).quantize(Decimal("0.01"))
             result.append(ServiceRecord(
                 plan=plan, plan_name=plan_name, campaign=str(campaign_code), campaign_name=name,
+                campaign_start=None, campaign_end=None,
                 solution=solution, tmcode="T-DEMO", spcode="SP-DEMO", sncode=sncode,
                 service=sncode, service_name=service_name, charge_without_tax=net,
                 charge_with_tax=gross, service_type="CORE",

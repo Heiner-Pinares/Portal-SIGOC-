@@ -148,7 +148,12 @@ def preview_offer():
     except (ValidationError, ValueError) as exc:
         return jsonify(error=str(exc)), 422
     preview["mode"] = "demo" if current_app.config["SIGOC_DEMO_MODE"] else "oracle"
-    preview["write_enabled"] = current_app.config["DWO_WRITE_ENABLED"]
+    preview["write_enabled"] = current_app.config["SIGOC_DEMO_MODE"] or all(
+        current_app.config[name] for name in (
+            "DWO_WRITE_ENABLED", "DWO_MAPPING_VERIFIED",
+            "DWO_BUSINESS_RULES_VERIFIED", "DWO_KEY_VERIFIED",
+        )
+    )
     audit("offer.preview", "success", _correlation_id(), user=g.user, campaign=campaign_code,
           details=preview["counts"])
     session["last_preview"] = {"campaign": campaign_code, "fingerprint": _fingerprint(preview["operations"])}
@@ -173,8 +178,13 @@ def save_offer():
         return jsonify(error="La escritura DWO está bloqueada hasta completar las validaciones corporativas."), 403
     try:
         result = _repo("dwo").apply_batch(preview["operations"])
-    except (PermissionError, RuntimeError) as exc:
+    except PermissionError as exc:
         return jsonify(error=str(exc)), 403
+    except (ValueError, RuntimeError) as exc:
+        return jsonify(error=str(exc)), 409
+    except Exception:
+        current_app.logger.exception("Falló la transacción de guardado en DWO")
+        return jsonify(error="No se pudo completar la transacción DWO; no se guardó ningún cambio."), 503
     audit("offer.save", "success", _correlation_id(), user=g.user, campaign=campaign_code, details=result)
     session.pop("last_preview", None)
     return jsonify(result=result, committed=not current_app.config["SIGOC_DEMO_MODE"], mode="demo" if current_app.config["SIGOC_DEMO_MODE"] else "oracle")
@@ -364,5 +374,5 @@ def update_state(key):
 def _fingerprint(operations):
     import hashlib
     import json
-    return hashlib.sha256(json.dumps(operations, sort_keys=True).encode()).hexdigest()
+    return hashlib.sha256(json.dumps(operations, sort_keys=True, default=str).encode()).hexdigest()
 

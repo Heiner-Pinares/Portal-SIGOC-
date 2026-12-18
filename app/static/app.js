@@ -83,7 +83,7 @@ async function previewOffer() {
     const file = selectedWordDocument();
     const storageNotice = file ? ` El documento “${file.name}” se almacenará en la carpeta de adjuntos del servidor.` : '';
     $('#write-warning').textContent = (data.mode === 'demo' ? 'Esta confirmación solo modifica la simulación en memoria; no realiza COMMIT en DWO.' : (data.write_enabled ? 'La operación se revalidará y ejecutará en una transacción DWO.' : 'La escritura DWO está deshabilitada por configuración.')) + storageNotice;
-    $('#save-button').disabled = data.mode !== 'demo' && !data.write_enabled;
+    $('#save-button').disabled = !data.write_enabled;
     $('#preview-dialog').showModal();
   } catch (error) { toast(error.message, 'error'); } finally { updateSelection(); }
 }

@@ -44,9 +44,9 @@ def test_save_requires_preview(logged_client, csrf):
 
 
 def test_state_update_demo(logged_client, csrf):
-    response = logged_client.patch("/api/ofertas/PL100-3504-1001/estado", json={"state": "INACTIVO"}, headers={"X-CSRF-Token": csrf})
+    response = logged_client.patch("/api/ofertas/PL100-3504-1001/estado", json={"state": "D"}, headers={"X-CSRF-Token": csrf})
     assert response.status_code == 200
-    assert response.json["row"]["estado_np"] == "INACTIVO"
+    assert response.json["row"]["estado_np"] == "D"
 
 
 def test_invalid_page_is_controlled(logged_client):

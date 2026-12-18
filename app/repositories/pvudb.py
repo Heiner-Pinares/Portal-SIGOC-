@@ -58,6 +58,7 @@ class PVUDBRepository:
         return ServiceRecord(
             plan=str(row["PLAN"]), plan_name=str(row["DSC_PLAN"]),
             campaign=str(row["CAMPANA"]), campaign_name=str(row["DSC_CAMPANA"]),
+            campaign_start=row.get("FEC_INI_CAMPANA"), campaign_end=row.get("FEC_FIN_CAMPANA"),
             solution=str(row.get("DSC_SOLUCION") or ""), tmcode=str(row.get("TMCODE") or ""),
             spcode=str(row.get("SPCODE") or ""), sncode=str(row["SNCODE"]),
             service=str(row.get("SERVICIO") or ""), service_name=str(row["DSC_SERVICIO"]),
